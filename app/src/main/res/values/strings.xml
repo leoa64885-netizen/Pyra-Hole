@@ -1,0 +1,59 @@
+<resources>
+    <string name="app_name">Pyra Hole</string>
+    <string name="brand_line_one">PYRA HOLE</string>
+
+    <!-- Supported Platforms Summary -->
+    <string name="supported_platforms_list">YouTube, YouTube Shorts, Instagram, TikTok, Facebook, X (Twitter), LinkedIn, Threads, Terabox, Pinterest, Reddit, Tumblr, Telegram, Vimeo, SoundCloud, Spotify, Twitch, Mixcloud, Bandcamp, BitChute, Rumble, Streamable, TED, Internet Archive, CapCut, Imgur, 9GAG, VK, Odnoklassniki, Bilibili, Douyin, Xiaohongshu</string>
+
+    <!-- Home & Extraction -->
+    <string name="home_instruction">Tap the sphere to check clipboard</string>
+    <string name="home_library_button">Video Library</string>
+    <string name="home_detected_url_title">Auto-Detected</string>
+    <string name="home_confirm_detected_link">Tap to extract</string>
+    <string name="home_dismiss_action">Dismiss</string>
+
+    <!-- Processing -->
+    <string name="cancel_extraction">Cancel</string>
+
+    <!-- Completion & Error -->
+    <string name="download_complete_title">Download Complete</string>
+    <string name="open_video">Open Video</string>
+    <string name="view_library">View Library</string>
+    <string name="return_home">Return to Home</string>
+    <string name="retry">Retry</string>
+
+    <!-- Library -->
+    <string name="library_title">Video Library</string>
+    <string name="library_empty_title">No Saved Videos Yet</string>
+    <string name="library_empty_subtitle">Videos saved to Movies/Pyra Hole will appear here.</string>
+    <string name="library_delete_title">Delete Video?</string>
+    <string name="library_delete_confirm">Delete</string>
+    <string name="library_delete_cancel">Cancel</string>
+    <string name="library_copied_title">Title copied to clipboard</string>
+
+    <!-- Settings & Info -->
+    <string name="settings_title">Settings</string>
+    <string name="support_title">Info</string>
+    <string name="info_auto_detect_title">Auto Clipboard Detection</string>
+    <string name="info_auto_detect_body">Copy any supported video link—including links inside share text—and open the app. Pyra Hole automatically detects the link so you can tap the sphere to begin.</string>
+    <string name="how_to_use_title">How to Use</string>
+    <string name="animation_quality_title">Animation Quality</string>
+    <string name="about_title">About Application</string>
+
+    <!-- Permissions -->
+    <string name="permission_rationale_title">Storage &amp; Notifications</string>
+    <string name="permission_rationale_body">Pyra Hole uses scoped MediaStore to save your downloads directly into Movies/Pyra Hole and optional notifications to show live download progress.</string>
+    <string name="permission_continue">Continue</string>
+    <string name="permission_not_now">Not Now</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_support">App info and supported platforms</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_refresh">Refresh library</string>
+    <string name="cd_copy_title">Copy video title</string>
+    <string name="cd_delete_video">Delete video</string>
+    <string name="cd_black_hole_button">Pyra Hole trigger</string>
+    <string name="cd_success_icon">Download completed successfully</string>
+    <string name="cd_error_icon">Extraction error</string>
+</resources>
