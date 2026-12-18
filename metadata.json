@@ -1,0 +1,6 @@
+{
+  "name": "Pyra Hole",
+  "description": "Premium dark-mode media extraction and local video library application with adaptive orange Pyra Hole animations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
