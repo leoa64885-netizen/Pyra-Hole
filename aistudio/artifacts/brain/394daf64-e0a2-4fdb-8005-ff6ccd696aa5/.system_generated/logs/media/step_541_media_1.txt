@@ -1,0 +1,77 @@
+Downloader Backend - Short Guide
+
+1. PC par start-server.bat double click karein.
+2. Terminal mein mobile app ke liye address ayega, jaise:
+   http://192.168.1.10:8765
+3. Android app mein yehi base URL use karein.
+4. Mobile aur PC same Wi-Fi par rakhein.
+5. Windows Firewall permission mange to Allow karein.
+
+Android app se download start karne ke liye:
+POST /download
+JSON:
+{
+  "url": "VIDEO_KA_LINK",
+  "quality": "1080",
+  "login": false
+}
+
+Quality: 480, 720, 1080. Har platform par maximum 1080p hi download hogi,
+4K kabhi nahi. "best" ka matlab bhi max 1080p hai.
+Login wali video ke liye login true bhejein. Pehle PC ke Chrome mein login karke Chrome band kar dein.
+
+Response mein job_id milega.
+Progress check:
+GET /status/JOB_ID
+
+Download complete hone ke baad file mobile par lene ke liye:
+GET /file/JOB_ID
+
+Health check:
+GET /health
+
+Android note:
+Local HTTP address use karne ke liye AndroidManifest mein application tag mein
+android:usesCleartextTraffic="true"
+add karna hoga, warna app PC se connect nahi hogi.
+
+Download rokne ke liye (app mein Stop button):
+POST /cancel/JOB_ID
+
+Note: Ye Java v5 hai (Native Android Java + OkHttp, SDK 34).
+Emoji wale title ki file, app se cancel, aur ghalat/empty PC address
+par crash ki jagah error message wala fix isme shamil hai.
+Purani zip ki jagah ye wali use karein.
+
+V8 note: analyze jawab mein null fields nahi hain, thumbnailUrl/durationText/qualityOptions jaise naam bhi hain, aur POST /api/status bhi chalta hai. Sirf server.py replace karke backend restart karein, app dobara build nahi karni.
+
+V10 note: SaveClip app ka readTimeout 25 seconds hai (MediaAnalyzer.kt), is liye analyze ab zyada se zyada 18 seconds lega. Slow link par app timeout se pehle default qualities mil jayengi. Sirf server.py replace karein.
+
+
+V13 note: Processing fast kar di hai. Analyze ab zyada se zyada 10 seconds
+lega (pehle 18), slow link par default qualities jaldi milengi. App se
+download start karne par doosri quality wala background prefetch khud band
+ho jayega, taake poori bandwidth app wale download ko mile. Sirf server.py
+replace karke backend restart karein, app dobara build nahi karni.
+
+24/7 local chalana ho to 24-7-setup.bat ek dafa chala dein: PC ka sleep
+band ho jayega (plug lage honay par) aur Windows start honay par backend
+khud start ho jayega. start-server.bat ab crash honay par khud restart
+bhi ho jata hai.
+
+V17 note: Core platforms fix kar diye hain (YouTube, Instagram, TikTok,
+Facebook, X, Vimeo, Dailymotion, Reddit, Snapchat, direct MP4/MP3).
+Short links (fb.watch, dai.ly, redd.it, vm.tiktok.com) bhi pehchane
+jayenge. Netflix/Prime/Disney+ jaise DRM platform par fake quality ki
+jagah app ko saaf error milega. Tafseel PLATFORMS.txt mein hai.
+Sirf server.py replace karke backend restart karein, app dobara
+build nahi karni.
+
+V21 note: Jo quality select hogi wohi download hogi. 480p select karne
+par pehle galti se Best/1080p download ho jati thi, woh fix hai.
+Portrait video (1080x1920) bhi 1080p hi show/download hogi, square ya
+4K format cap se upar nahi jayega. Video aur audio alag download hokar
+FFmpeg se MP4 mein merge honge, H.264/AAC preferred hai taake mobile
+par playable ho. Best aur 1080p ab ek hi cache/prefetch share karte
+hain, download dobara start nahi hoga. Sirf server.py replace karke
+backend restart karein, app dobara build nahi karni.

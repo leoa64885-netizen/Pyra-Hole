@@ -1,0 +1,30 @@
+SaveClip - Core Platforms (V17)
+
+Pakke supported, inhi par fully functional focus karein:
+1. YouTube - quality selector (720p / 1080p / 1440p / 2160p)
+2. Instagram Reels - Best (highest)
+3. TikTok - Best (highest), vm.tiktok.com short link bhi
+4. Facebook Reels/Videos - Best, fb.watch short link bhi (test baqi hai)
+5. X (Twitter) - Best
+6. Vimeo - Best
+7. Dailymotion - Best, dai.ly short link bhi
+8. Reddit - Best, redd.it short link bhi
+9. Snapchat Spotlight - custom extractor, Best (retest baqi hai)
+10. Direct MP4/MP3 link - Original
+
+Supported nahi (DRM): Netflix, Prime Video, Disney+, Hotstar, Hulu,
+Max, Apple TV+, Peacock, Paramount+.
+In ka link dalne par app ko saaf error milega, fake quality nahi ayegi
+aur download try karke time zaya nahi hoga.
+
+Private / login-only video kisi platform par bhi guarantee nahi.
+
+Test order:
+Pehle Facebook, phir Snapchat retest, phir X, Dailymotion, Reddit, Vimeo.
+Har test mein terminal ki "Platform: ..." wali line dekhein.
+
+Note: App ke MediaAnalyzer.kt mein abhi sirf Instagram, YouTube,
+Facebook, TikTok, Vimeo, Direct Media aur Web Media detect hote hain.
+Is liye X, Dailymotion, Reddit aur Snapchat ka link app mein
+"Web Media" show ho sakta hai, lekin download backend se hoga.
+Naam bhi sahi dikhana ho to app mein ye platforms add karne honge.
