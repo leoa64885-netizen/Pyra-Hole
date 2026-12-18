@@ -166,14 +166,14 @@ fun ExtractionDetailScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Backend Pipeline",
+                    text = "On-Device Extraction Engine",
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = PrimaryOrange,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
-                    text = "When connected to your Pyra Hole backend server, links are validated, analyzed for genuine native resolutions (720p, 1080p, 1440p, 2160p), muxed cleanly with FFmpeg when needed, and streamed directly to your device.",
+                    text = "Pyra Hole analyzes links directly on your device with no external laptop or backend server required. Direct media URLs and supported public platforms expose genuine stream qualities; restricted or DRM-protected platforms display honest metadata-only notices without bypassing protections.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = SecondaryText)
                 )
             }

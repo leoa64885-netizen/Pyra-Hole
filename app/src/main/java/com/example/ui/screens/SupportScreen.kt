@@ -54,7 +54,7 @@ fun SupportScreen(
         ),
         InfoCategory(
             title = "Extraction & Processing",
-            description = "Understand the extraction pipeline, native quality detection, and backend media streaming.",
+            description = "Understand the independent on-device extraction adapters, genuine quality detection, and local Media3 processing.",
             icon = Icons.Outlined.DonutLarge,
             route = com.example.ui.navigation.AppRoutes.INFO_EXTRACTION,
             testTag = "category_extraction"

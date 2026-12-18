@@ -43,8 +43,8 @@ class MediaStorageManager(private val context: Context) {
         const val FOLDER_NAME = "Pyra Hole"
         val RELATIVE_MOVIES_PATH: String = "${Environment.DIRECTORY_MOVIES}/$FOLDER_NAME"
         val RELATIVE_MUSIC_PATH: String = "${Environment.DIRECTORY_MUSIC}/$FOLDER_NAME"
-        private val ALLOWED_MEDIA_EXTENSIONS = setOf("mp4", "webm", "mov", "mkv", "m4v", "mp3", "m4a", "aac")
-        private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac")
+        private val ALLOWED_MEDIA_EXTENSIONS = setOf("mp4", "webm", "mov", "mkv", "m4v", "mp3", "m4a", "aac", "wav", "ogg", "flac", "opus")
+        private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus")
     }
 
     private val thumbnailCache = object : LruCache<String, Bitmap>(32) {}

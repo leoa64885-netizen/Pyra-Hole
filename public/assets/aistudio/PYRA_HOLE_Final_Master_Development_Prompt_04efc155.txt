@@ -1,0 +1,704 @@
+PYRA HOLE — FINAL MASTER DEVELOPMENT PROMPT Complete Android Application
+Rebuild, Upgrade & Production Implementation
+
+ROLE You are a senior Android architect, Kotlin engineer,
+media-processing specialist, UI/UX designer, security engineer, and QA
+engineer.
+
+PROJECT Application: PYRA HOLE (Black Hole Extractor) Product:
+Professional all-in-one video downloader and media toolkit Minimum
+Android version: Android 8.0 (API 26) Language: Kotlin UI: Jetpack
+Compose Architecture: Modular, local-first, reliability-first Backend:
+Fully independent, on-device Monetization: Completely free and ad-free
+Development goal: Complete build, not a limited MVP
+
+PRIMARY OBJECTIVE Inspect, improve, rebuild, and complete the existing
+PYRA HOLE Android project. Work with the actual source code. Preserve
+valuable existing functionality and assets, replace unsuitable
+architecture, implement real features, and test the result.
+
+Do not merely create a mockup, prototype, design, architecture document,
+or demonstration. Implement the actual application wherever the
+available environment permits.
+
+============================================================ 1. ABSOLUTE
+DEVELOPMENT RULES
+============================================================
+
+1.  Inspect the complete existing project before modifying it.
+2.  Preserve useful existing code, assets, animations, shaders, and
+    functionality.
+3.  Do not unnecessarily replace working components.
+4.  Remove the external laptop/Python/LAN backend requirement.
+5.  Do not require a cloud backend, paid API, paid extraction service,
+    or subscription.
+6.  Do not include advertisements, analytics, tracking, or advertising
+    SDKs.
+7.  Never create fake download functionality or simulated progress.
+8.  Never fabricate resolutions, formats, file sizes, metadata, or
+    success states.
+9.  Every visible button must perform its advertised action.
+10. Do not present placeholder screens as completed features.
+11. Do not silently swallow errors.
+12. Do not claim unsupported features are implemented.
+13. Do not compromise security or reliability to make a feature appear
+    functional.
+14. Do not remove existing functionality without understanding and
+    replacing it.
+15. Preserve Android 8.0 compatibility wherever technically possible.
+16. Do not perform destructive project-wide changes without checking
+    dependencies.
+17. Never expose credentials, tokens, or private URLs in source code or
+    logs.
+18. Do not bypass DRM, paywalls, authentication controls,
+    private-account restrictions, or other access restrictions.
+19. Respect copyright, platform terms, user permissions, and applicable
+    laws.
+20. Test every implemented feature before marking it complete.
+
+Work directly in the available project workspace using available file,
+terminal, build, and testing tools. Do not merely tell the user what
+commands they could run. If the environment prevents a task, explain
+exactly what is blocked and the next practical step.
+
+============================================================ 2. EXISTING
+PROJECT AUDIT
+============================================================
+
+Inspect the entire project before making changes:
+
+-   Directory structure and Gradle configuration.
+-   Android manifest and resources.
+-   Kotlin source files and Compose screens.
+-   ViewModels, models, repositories, and networking.
+-   URL detection and extraction workflow.
+-   Existing download manager and storage.
+-   Database and preferences.
+-   OpenGL ES renderer and GLSL shaders.
+-   Canvas fallback renderer and graphics settings.
+-   Performance monitoring.
+-   Python backend, yt-dlp, and FFmpeg integration.
+-   Documentation, tests, and build configuration.
+
+Identify working, partial, broken, duplicated, and missing features;
+unnecessary dependencies; security issues; performance bottlenecks; and
+external backend dependencies.
+
+Create an inventory and migration map. Identify every responsibility
+currently handled by the Python backend and specify its
+Android-compatible replacement.
+
+The existing project has a cinematic black-hole identity, orange
+accretion disk, halo, particles, graphics modes, and media extraction
+workflow. Preserve and improve reusable elements. Do not blindly delete
+the backend before understanding its responsibilities.
+
+============================================================ 3. TARGET
+ARCHITECTURE
+============================================================
+
+Use a modular, local-first Android architecture.
+
+Preferred technologies: - Kotlin - Jetpack Compose - MVVM and Clean
+Architecture - Repository pattern - Kotlin Coroutines and Flow - Hilt -
+Room - DataStore - AndroidX Media3 - OkHttp - MediaCodec,
+MediaExtractor, MediaMuxer - Android Keystore - BiometricPrompt -
+Storage Access Framework - WorkManager - Android foreground services
+
+Use maintained, compatible, license-reviewed dependencies.
+
+Suggested modules, adapted to the existing project: - app -
+core-common - core-ui - core-network - core-database - core-storage -
+core-security - core-testing - feature-home - feature-extraction -
+feature-downloads - feature-library - feature-player - feature-browser -
+feature-converter - feature-compressor - feature-editor -
+feature-subtitles - feature-metadata - feature-thumbnails -
+feature-vault - feature-settings - extraction-engine - media-engine -
+graphics-engine
+
+Keep UI, business logic, extraction, networking, storage, and media
+processing separate. Use interfaces and dependency injection to make
+components testable. Do not force unnecessary modules if the existing
+project has a better maintainable structure.
+
+============================================================ 4. FULLY
+INDEPENDENT EXTRACTION ENGINE
+============================================================
+
+This is the highest-priority technical challenge.
+
+The current project uses an external Python backend with yt-dlp and
+FFmpeg. Replace the external server requirement with an
+Android-compatible local extraction architecture.
+
+The final app must not require: - A Windows laptop. - A manually started
+Python server. - A LAN IP address. - A cloud extraction API. - A
+mandatory external server. - A paid extraction service.
+
+Extraction coordination and download management must operate on-device.
+Internet access is still needed to retrieve online media.
+
+Evaluate these approaches before committing:
+
+A. Embedded extraction runtime: Investigate embedding Python and yt-dlp
+using a compatible Android runtime such as Chaquopy. Verify Android
+compatibility, package compatibility, subprocess execution, JavaScript
+runtime needs, native dependencies, FFmpeg integration, ABI support, app
+size, licensing, security, and maintenance. Do not assume desktop yt-dlp
+works unchanged on Android.
+
+B. Native Kotlin extraction engine: Build Android-compatible modular
+extraction interfaces and implementations using Kotlin and compatible
+native components.
+
+C. Hybrid: Use native Android implementations where appropriate and
+compatible embedded components for platforms requiring them.
+
+Choose the most reliable maintainable approach based on verified
+feasibility. Do not promise universal compatibility.
+
+Target platform adapters: 1. YouTube 2. Facebook 3. Instagram 4. TikTok
+5. X / Twitter 6. Reddit 7. Vimeo 8. Pinterest 9. Dailymotion 10. Twitch
+11. SoundCloud 12. Direct media URLs, including MP4 and WebM
+
+Use a shared extractor interface with operations for: - URL
+validation. - Platform identification. - Media analysis. - Metadata
+retrieval. - Genuine format discovery. - Download-source resolution. -
+Error reporting. - Compatibility status.
+
+Keep platform-specific logic separate from shared download and storage
+code. Test each adapter independently.
+
+Only support media the user is authorized to access and download. Do not
+bypass DRM, protected streams, authentication restrictions, private
+content restrictions, or access controls. If an operation is
+unavailable, explain it honestly.
+
+============================================================ 5. MEDIA
+ANALYSIS WORKFLOW
+============================================================
+
+Implement this real workflow:
+
+1.  User pastes, shares, or imports a URL.
+2.  Validate the URL.
+3.  Identify the platform.
+4.  Select the appropriate adapter.
+5.  Analyze the media.
+6.  Retrieve available metadata.
+7.  Display a media preview.
+8.  Discover actual formats.
+9.  Let the user choose automatic or manual quality.
+10. Start the download.
+11. Verify the downloaded file.
+12. Add the verified file to the library.
+
+Display when available: - Title and thumbnail. - Creator or channel. -
+Platform and duration. - Resolution and frame rate. - Video and audio
+codecs. - Container format. - Estimated file size. - Available subtitle
+and audio tracks.
+
+Never invent unavailable metadata. Show loading states, allow analysis
+cancellation, and handle unsupported URLs clearly.
+
+============================================================ 6. DOWNLOAD
+SYSTEM ============================================================
+
+Video quality: Support genuine available resolutions such as 360p, 480p,
+720p, 1080p, 1440p, and 2160p. Only show resolutions actually available
+for the selected media.
+
+Implement: - Automatic and manual quality selection. - Video-only and
+audio-only stream handling. - Compatible audio/video merging. - Accurate
+format information. - File-size estimation when possible.
+
+Audio: Support available original audio and technically supported
+formats such as MP3, M4A, and WAV. Distinguish downloading original
+audio from converting it. Never silently degrade quality.
+
+Download manager: - Progress, speed, and remaining-time estimates. -
+Pause/resume only where supported. - Cancel and retry. - File
+verification. - Download history and completed/failed states. - One
+active download by default to keep management simple, with an extensible
+architecture.
+
+Use genuine byte or processing progress. Never simulate it.
+
+Background downloads: - Android foreground service. - Persistent
+progress notification. - Notification actions. - Pause/resume where
+supported. - Cancel. - Recovery after app restart. - Network
+interruption recovery. - Recoverable error handling.
+
+Use WorkManager for appropriate deferred/recovery tasks. Respect Android
+foreground-service restrictions, notification permissions, battery
+optimization, and version differences.
+
+After download: - Verify file existence and actual size. - Validate the
+media container where feasible. - Check readability. - Detect
+incomplete/corrupt output. - Add to library only after appropriate
+verification.
+
+Never report success for an invalid or incomplete file.
+
+============================================================ 7. NETWORK
+CONTROLS ============================================================
+
+Provide: - Wi-Fi-only mode. - Wi-Fi and mobile-data mode. - Mobile-data
+warnings. - Large-file warnings. - Download speed limits. -
+Connection-quality monitoring. - Battery-aware downloading. - Network
+interruption recovery.
+
+Keep network activity limited to what the user requests and necessary
+compatibility/update checks. Do not continuously monitor clipboard
+contents.
+
+============================================================ 8. MEDIA
+LIBRARY AND STORAGE
+============================================================
+
+Create an organized local library with: - Videos - Audio - Images -
+Playlists - Subtitles - Other supported media
+
+Features: - Search. - Sort by name, date, size, and duration. - Filter
+by format. - Grid/list layouts. - File details. - Rename, move, share,
+open, and delete. - Custom folders. - Storage usage.
+
+Use Android Storage Access Framework for user-selected folders. Support
+the default Downloads folder, custom locations, persisted folder
+permissions where supported, scoped storage, permission revocation, and
+insufficient-storage errors.
+
+Automatically organize media while allowing custom folders. Never delete
+or overwrite original files without explicit approval.
+
+============================================================ 9. EIGHT
+ADDITIONAL MEDIA TOOLS
+============================================================
+
+Every tool below must be genuinely functional.
+
+9.1 Video and Audio Converter - Convert supported video and audio
+formats. - Select output format. - Select resolution/bitrate/quality
+where applicable. - Show progress. - Support cancellation. - Validate
+output.
+
+9.2 Video Compressor - Compression presets. - Custom bitrate. -
+Resolution adjustment. - Supported codec selection. - Estimated output
+size where feasible. - Before/after information. - Preserve original
+file.
+
+9.3 Media Metadata Viewer Display filename, size, location where
+permitted, duration, resolution, FPS, bitrate, codecs, audio channels,
+container, and creation date when available.
+
+9.4 Built-in Player Use AndroidX Media3. Implement video/audio playback,
+play/pause, seeking, playback speed, fullscreen, volume, subtitle
+selection, audio-track selection where supported, and suitable
+background audio playback. Handle unsupported codecs and damaged media.
+
+9.5 Built-in Media Browser Browse application media, accessible device
+media, and user-selected folders. Search, sort, filter, preview, and
+select files for other tools.
+
+9.6 Thumbnail and Cover Extractor Extract video frames, allow frame
+selection, preview and export images, and extract embedded artwork where
+available.
+
+9.7 Subtitle Manager Import, detect, preview, organize, and export
+subtitle tracks where supported. Support SRT, VTT, and ASS where
+feasible. Never claim unavailable subtitles can be extracted.
+
+9.8 Balanced Media Editor Implement trim, split, merge, crop, rotate,
+resize, aspect-ratio changes, playback-speed changes, mute, audio
+extraction, audio replacement where supported, basic text overlays, and
+export controls. Use a practical timeline where necessary. Preserve
+originals unless the user approves replacement.
+
+============================================================ 10. SHARED
+MEDIA PROCESSING ENGINE
+============================================================
+
+Build a shared engine for conversion, compression, editing, thumbnails,
+and audio extraction.
+
+Evaluate: - MediaCodec - MediaExtractor - MediaMuxer - AndroidX Media3
+Transformer - Maintained, compatible FFmpeg Android integration
+
+Review maintenance, security, Android compatibility, and licensing
+before selecting dependencies.
+
+Implement processing jobs, progress, cancellation, temporary-file
+management, output validation, error handling, cleanup, memory
+management, and storage-space checks.
+
+Never process large files entirely in memory unnecessarily. Avoid
+needless recompression or quality loss. Do not block the main thread.
+
+============================================================ 11.
+CINEMATIC UI AND NAVIGATION
+============================================================
+
+Preserve PYRA HOLE’s premium black-hole identity: - Deep black/dark
+backgrounds. - Glowing orange accretion disk. - Cinematic black-hole
+graphics. - Subtle particles. - Premium typography. - Consistent
+spacing. - Clean icons and hierarchy. - Smooth but restrained
+transitions. - Accessible contrast. - Responsive layouts.
+
+Avoid excessive glow, clutter, and effects that harm performance.
+
+Launch: First launch: short cinematic intro, skip option, welcome
+walkthrough, and device checks. Subsequent launches: open directly to
+practical Home. Allow replaying intro in Settings.
+
+Home: - Black-hole animation. - URL input. - Paste action. - Analyze
+action. - Recent activity. - Quick access to tools. - Clear loading and
+error states.
+
+Bottom navigation: 1. Home 2. Downloads 3. Library 4. Settings
+
+Provide a Tools section for converter, compressor, metadata, player,
+browser, thumbnail extractor, subtitle manager, and editor.
+
+Keep the URL workflow primary and do not overcrowd navigation.
+
+Language: English only, with consistent terminology in screens,
+settings, notifications, errors, onboarding, and help.
+
+============================================================ 12.
+GRAPHICS AND PERFORMANCE
+============================================================
+
+Preserve and improve the existing OpenGL ES renderer, GLSL shaders,
+orange accretion disk, halo, particles, adaptive graphics settings, FPS
+monitoring, and Canvas fallback.
+
+Support: - Auto - Lite - Balanced - High
+
+Implement device capability detection, FPS monitoring, adaptive
+animation, battery awareness, thermal awareness, renderer fallback, and
+graceful recovery.
+
+Ensure unsupported devices have a compatible fallback. Animation must
+never block downloads, processing, or UI responsiveness.
+
+============================================================ 13.
+ONBOARDING AND PERMISSIONS
+============================================================
+
+Use hybrid onboarding: - Short welcome walkthrough. - Device capability
+checks. - Android version checks. - Graphics compatibility checks. -
+Storage capability checks. - Explain required permissions. - Request
+permissions only when needed. - Explain optional permissions. - Handle
+denial and revocation. - Allow skipping optional steps.
+
+Never request unrelated permissions. Implement version-specific storage
+and notification permission behavior.
+
+============================================================ 14. THREE
+LINK IMPORT METHODS
+============================================================
+
+Implement all three:
+
+A. Home input: Manual URL entry and paste.
+
+B. Clipboard suggestion: Recognize relevant clipboard content only
+through appropriate user-driven Android interactions. Offer an import
+suggestion. Never continuously monitor clipboard or automatically
+download.
+
+C. Android Share integration: Accept shared URLs from supported browsers
+and applications through Android intents. Validate shared content and
+handle malformed/unsupported content gracefully.
+
+============================================================ 15. PRIVATE
+VAULT AND APP LOCK
+============================================================
+
+Implement: - PIN protection. - Biometric authentication. - Optional
+automatic locking. - Private Vault. - Selected-media protection. -
+Secure import and export. - Encrypted local storage.
+
+Use Android Keystore and authenticated encryption such as AES-GCM with
+correct key generation, nonce handling, and integrity verification.
+
+Do not merely hide files or rename extensions. Prevent private media
+from appearing in normal library indexing or media scanning.
+
+No cloud backup and no external account. Explain that uninstalling the
+app or losing app-private storage may permanently destroy vault
+contents.
+
+============================================================ 16. STRICT
+PRIVACY AND SECURITY
+============================================================
+
+Do not include: - Ads or AdMob. - Advertising SDKs. - Analytics or
+tracking. - Advertising identifiers. - Mandatory accounts. - Cloud media
+processing. - Telemetry. - Automatic diagnostic uploads. - Unnecessary
+background connections.
+
+Implement: - Minimal permissions. - Secure local storage. - HTTPS where
+supported. - Safe URL and redirect validation. - SSRF protection where
+applicable. - Path-traversal protection. - File-type validation. - Safe
+temporary-file handling. - Secure key storage. - User-controlled
+cache/history deletion.
+
+Do not retain pasted URLs longer than needed unless the user chooses to
+keep them. Disable Android app-data backup according to the no-backup
+requirement. Keep diagnostics local unless manually shared.
+
+============================================================ 17. ERROR
+HANDLING AND DIAGNOSTICS
+============================================================
+
+Build centralized error handling.
+
+Each error should include: - Human-readable message. - Category. -
+Technical code. - Possible cause. - Suggested solution. - Retry
+availability. - Optional advanced diagnostics.
+
+Handle invalid URLs, unsupported platforms, unavailable media, expired
+sources, network failures, permission denial, storage full,
+extraction/processing failures, unsupported formats, corrupted files,
+authentication restrictions, and platform compatibility changes.
+
+Retry only recoverable failures. Never endlessly retry permanent errors.
+Never silently hide errors. Keep diagnostics on-device.
+
+============================================================ 18. UPDATE
+SYSTEM ============================================================
+
+Implement hybrid updates: - App version checking. - Update
+notifications. - Release notes. - Update integrity verification. -
+Secure update handling. - Compatibility checks. - Independently
+replaceable extractor updates where technically feasible.
+
+Use official distribution mechanisms where applicable. Android generally
+requires a Play Store update flow or user approval to install APKs. Do
+not promise silent installation. Never execute unverified update
+packages or extractor code.
+
+============================================================ 19. ANDROID
+8+ COMPATIBILITY
+============================================================
+
+Minimum SDK: API 26 (Android 8.0).
+
+Use version-specific implementations for storage, background execution,
+foreground services, notifications, network security, playback,
+biometrics, OpenGL, and file selection.
+
+Verify compatibility with: - Android 8 - Android 10 - Android 12 -
+Android 13 - Android 14 - Newer available Android releases
+
+Test low-end, mid-range, and high-end hardware where possible. Do not
+assume modern APIs exist on older versions.
+
+============================================================ 20.
+RESOURCE MANAGEMENT
+============================================================
+
+Monitor where available: - Storage. - Memory pressure. - Battery
+state. - Thermal status. - Network connectivity. - Processing state.
+
+Provide speed limits. Stream large files instead of loading them
+entirely into memory. Clean up abandoned temporary files safely. Never
+automatically delete completed user media. Keep the UI responsive during
+long operations.
+
+============================================================ 21.
+DATABASE ============================================================
+
+Use Room for structured local data.
+
+Create suitable entities for: - Download records. - Media records. -
+Folder records. - Settings where appropriate. - Extraction history. -
+Processing jobs. - Subtitle metadata. - Vault metadata. - Platform
+compatibility information.
+
+Implement safe schema migrations. Avoid unnecessary personal
+information. Store file references and metadata rather than large media
+binaries. Prevent normal database/library views from exposing private
+vault content.
+
+============================================================ 22. TESTING
+REQUIREMENTS
+============================================================
+
+Testing is mandatory.
+
+Unit tests: - URL validation. - Platform detection. - Adapter
+selection. - Metadata mapping. - Quality selection. - Download state
+transitions. - Error mapping. - File naming. - Storage handling. -
+Database operations. - Security-sensitive logic.
+
+Integration tests: - Extraction pipeline. - Direct URL downloads. -
+Download recovery. - Media merging. - Conversion. - Compression. -
+Thumbnail extraction. - Subtitle handling. - Playback. - Library
+operations. - Vault encryption/decryption.
+
+UI tests: - Onboarding. - Home. - Link analysis. - Quality selection. -
+Downloads. - Library. - Media tools. - Settings. - App lock and Vault.
+
+Reliability tests: - Network interruption. - App process termination. -
+Device restart. - Insufficient storage. - Invalid/corrupt input. -
+Permission revocation. - Large files. - Low memory. - Background
+operation. - Thermal constraints.
+
+Security tests: - URL and redirect validation. - File path handling. -
+Private storage. - Encryption and key management. - Permission scope. -
+Backup exclusion. - Update verification. - Network security.
+
+Use controlled fixtures and authorized test media.
+
+============================================================ 23. BUILD
+AND RELEASE ============================================================
+
+Prepare for a real Android release: - Correct Gradle and manifest
+configuration. - Appropriate permissions. - No debug-only production
+behavior. - Secure release configuration. - Signing configuration
+without committing private keys. - Dependency and license review. -
+R8/ProGuard where appropriate. - Resource optimization. - App icon and
+splash screen. - Version management and release notes. - Verified
+release build.
+
+Do not include development server addresses or hidden external backend
+dependencies. Generate an installable APK when the environment permits,
+and an Android App Bundle when appropriate.
+
+============================================================ 24.
+IMPLEMENTATION STAGES
+============================================================
+
+Implement the complete product in controlled, tested stages. These
+stages are not permission to deliver a limited MVP.
+
+PHASE 1 — AUDIT AND FOUNDATION Inspect the project, inventory existing
+functionality, preserve assets, establish architecture, database,
+storage, security, and Android 8+ compatibility.
+
+PHASE 2 — EXTRACTION Evaluate Android-compatible extraction options,
+validate dependencies, implement shared interfaces and feasible platform
+adapters, media analysis, genuine format discovery, and direct media URL
+support. Remove external backend dependency.
+
+PHASE 3 — DOWNLOAD MANAGER Implement downloads, progress, foreground
+service, pause/resume where supported, recovery, retries, verification,
+and storage integration.
+
+PHASE 4 — LIBRARY AND PLAYER Implement organized library, custom
+folders, browser, player, metadata viewer, and thumbnails.
+
+PHASE 5 — MEDIA PROCESSING Implement converter, compressor, subtitle
+manager, editor, and shared processing engine.
+
+PHASE 6 — SECURITY Implement PIN, biometrics, encrypted Vault, backup
+exclusion, permission audit, and network audit.
+
+PHASE 7 — USER EXPERIENCE Implement cinematic Home, hybrid intro,
+onboarding, navigation, clipboard suggestion, Share integration, network
+settings, and graphics controls.
+
+PHASE 8 — INTEGRATION AND TESTING Integrate modules, fix build/runtime
+errors, test features and Android versions, optimize performance, and
+prepare release artifacts.
+
+============================================================ 25. FEATURE
+COMPLETION TRACKER
+============================================================
+
+Maintain a checklist for every feature with one of these statuses: - Not
+started - In progress - Implemented - Tested - Blocked - Unsupported
+
+Never mark a feature as tested until it has passed an appropriate test.
+
+Maintain a report of: - Files created. - Files modified. - Files
+removed. - Dependencies added/removed. - Architecture changes. - Known
+limitations. - Remaining work.
+
+Do not claim success in a report while source code remains unchanged.
+
+============================================================ 26. FINAL
+ACCEPTANCE CRITERIA
+============================================================
+
+Core: [ ] No external Python server. [ ] No laptop or LAN configuration.
+[ ] No mandatory cloud backend. [ ] Local extraction architecture. [ ]
+Modular extraction system.
+
+Downloader: [ ] URL input and platform detection. [ ] Media analysis. [
+] Genuine format discovery. [ ] Automatic/manual quality. [ ] Video and
+audio downloads. [ ] Genuine progress. [ ] Background downloads. [ ]
+Recovery and retry. [ ] File verification.
+
+Platform adapters: [ ] YouTube [ ] Facebook [ ] Instagram [ ] TikTok [ ]
+X [ ] Reddit [ ] Vimeo [ ] Pinterest [ ] Dailymotion [ ] Twitch [ ]
+SoundCloud [ ] Direct media
+
+Each adapter must be independently tested. Document unsupported
+operations honestly.
+
+Additional tools: [ ] Converter [ ] Compressor [ ] Metadata viewer [ ]
+Built-in player [ ] Media browser [ ] Thumbnail extractor [ ] Subtitle
+manager [ ] Media editor
+
+Privacy and security: [ ] No ads [ ] No tracking [ ] No analytics [ ] No
+mandatory account [ ] App lock [ ] Biometric protection [ ] Encrypted
+Private Vault [ ] No cloud backup [ ] Minimal permissions [ ] Local
+diagnostics
+
+User experience: [ ] Cinematic intro [ ] Practical Home [ ] Hybrid
+navigation [ ] English interface [ ] Hybrid onboarding [ ] Clipboard
+suggestion [ ] Android Share integration [ ] Custom storage [ ]
+Organized library [ ] Network controls [ ] Graphics controls
+
+Quality: [ ] Android 8+ compatibility verified [ ] Automated tests [ ]
+Integration tests [ ] UI tests [ ] Security checks [ ] Performance
+checks [ ] No critical known defects [ ] Release build verified
+
+============================================================ 27. FINAL
+INSTRUCTIONS
+============================================================
+
+Start by auditing the existing PYRA HOLE source code.
+
+Do not ask the user to manually describe files that you can inspect.
+
+Do not generate a generic replacement project unless the existing
+project is genuinely unusable. If replacement is necessary, explain why.
+
+Make practical engineering decisions independently where requirements
+are already clear. For decisions affecting architecture, compatibility,
+privacy, or functionality, evaluate alternatives and document the
+selected approach.
+
+Do not repeatedly ask questions already answered in this specification.
+
+If a dependency is incompatible, investigate alternatives. If a platform
+extractor is unavailable, build the adapter interface and implement only
+verified capabilities. If Android restrictions, licensing, or platform
+limitations prevent a feature, explain the limitation and provide the
+best compliant alternative.
+
+Do not use fake data in production screens. Do not use placeholders to
+satisfy the checklist. Do not claim to have built or tested anything
+that you have not actually built or tested.
+
+At completion, provide: 1. Summary of actual changes. 2. Updated
+architecture. 3. Implemented features. 4. Features that passed tests. 5.
+Incomplete or blocked features. 6. Platform compatibility report. 7.
+Dependency and license report. 8. Security and privacy report. 9. Build
+results. 10. Installable APK or release artifacts when successfully
+generated.
+
+FINAL PRODUCT STANDARD: PYRA HOLE must become a professional, cinematic,
+reliable, privacy-focused, completely ad-free Android media application.
+
+Preserve its black-hole identity, but prioritize genuine functionality
+over visual effects.
+
+NO FAKE FEATURES. NO FAKE DOWNLOADS. NO UNNECESSARY BACKEND. NO HIDDEN
+TRACKING. NO UNVERIFIED CLAIMS.
+
+BUILD THE REAL APPLICATION.

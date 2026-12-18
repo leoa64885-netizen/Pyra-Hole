@@ -1,48 +1,57 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.view.Window
+import androidx.biometric.BiometricManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.PyraHoleApplication
+import com.example.core.error.AppError
+import com.example.core.error.LocalDiagnostics
+import com.example.core.network.ConnectionType
+import com.example.core.network.NetworkStatus
+import com.example.core.security.PinSecurityHelper
 import com.example.data.clipboard.ClipboardHelper
+import com.example.data.database.DownloadRecordEntity
+import com.example.data.database.ExtractionHistoryEntity
+import com.example.data.database.FolderRecordEntity
+import com.example.data.database.MediaRecordEntity
+import com.example.data.database.ProcessingJobEntity
+import com.example.data.database.SubtitleRecordEntity
+import com.example.data.database.VaultItemEntity
 import com.example.data.detector.PlatformDetector
 import com.example.data.detector.UrlValidationResult
-import com.example.data.download.DownloadService
-import com.example.data.download.OkHttpDownloadService
-import com.example.data.extraction.BackendConfig
-import com.example.data.extraction.ExtractionService
-import com.example.data.extraction.QualityUnavailableException
-import com.example.data.extraction.RemoteExtractionService
-import com.example.data.notification.PyraNotificationHelper
+import com.example.data.download.ActiveDownloadState
+import com.example.data.media.MediaEditSpec
+import com.example.data.media.MediaMetadataExtractor
 import com.example.data.preferences.AppThemeAccent
-import com.example.data.preferences.PreferencesRepository
+import com.example.data.preferences.NetworkPreferences
+import com.example.data.preferences.SecurityPreferences
 import com.example.data.preferences.VideoQualityOption
 import com.example.data.storage.DeleteVideoOutcome
 import com.example.data.storage.MediaStorageManager
-import com.example.data.storage.VideoLibraryRepository
+import com.example.data.update.UpdateInfo
+import com.example.data.update.UpdateManager
+import com.example.domain.model.AdapterStatus
+import com.example.domain.model.AnalysisUiState
 import com.example.domain.model.AnimationQualityMode
-import com.example.domain.model.BackendFormatOption
-import com.example.domain.model.BackendHealthStatus
-import com.example.domain.model.DownloadResult
-import com.example.domain.model.ExtractionError
-import com.example.domain.model.ExtractionErrorType
-import com.example.domain.model.ExtractionProgress
-import com.example.domain.model.ExtractionRequest
-import com.example.domain.model.ExtractionStage
+import com.example.domain.model.DeviceCapabilitiesReport
+import com.example.domain.model.LibraryCategory
 import com.example.domain.model.LocalVideoItem
+import com.example.domain.model.MediaMetadataInfo
+import com.example.domain.model.MediaStreamOption
 import com.example.domain.model.PerformanceSnapshot
-import com.example.domain.model.RequestSource
-import com.example.performance.AdaptiveGraphicsManager
-import com.example.performance.AdaptivePerformanceManager
-import com.example.performance.GraphicsCapabilities
-import com.example.performance.GraphicsQualityProfile
+import com.example.domain.model.ProcessingProgress
+import com.example.domain.model.SpeedLimitOption
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -56,68 +65,110 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-sealed class PipelineDestination {
-    data object Idle : PipelineDestination()
-    data object Processing : PipelineDestination()
-    data class SelectQuality(
-        val title: String,
-        val requestedQualityLabel: String,
-        val availableFormats: List<BackendFormatOption>
-    ) : PipelineDestination()
-    data class CompletedReal(val result: DownloadResult.Success) : PipelineDestination()
-    data class Error(val error: ExtractionError) : PipelineDestination()
-}
-
-sealed class BackendConnectionState {
-    data object Idle : BackendConnectionState()
-    data object Checking : BackendConnectionState()
-    data class Connected(val status: BackendHealthStatus) : BackendConnectionState()
-    data class Failed(val message: String) : BackendConnectionState()
-}
+import java.io.File
 
 data class HomeUiState(
     val showSplash: Boolean = true,
     val isActivating: Boolean = false,
-    val homeNotice: String? = null,
-    val showPermissionRationale: Boolean = false
+    val clipboardSuggestionUrl: String? = null,
+    val clipboardSuggestionPlatform: String? = null,
+    val pendingMobileWarningStream: PendingDownloadPrompt? = null,
+    val notice: String? = null
+)
+
+data class PendingDownloadPrompt(
+    val sourceUrl: String,
+    val platformId: String,
+    val platformName: String,
+    val title: String,
+    val stream: MediaStreamOption,
+    val reason: String
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
-    private val mediaStorageManager = MediaStorageManager(appContext)
-    private val libraryRepository = VideoLibraryRepository(mediaStorageManager)
-    private val preferencesRepository = PreferencesRepository(appContext)
-    private val extractionService: ExtractionService = RemoteExtractionService(
-        backendUrlProvider = { preferencesRepository.backendUrl.first() }
-    )
-    private val downloadService: DownloadService = OkHttpDownloadService(appContext, mediaStorageManager)
-    val performanceManager = AdaptivePerformanceManager(appContext)
-    val adaptiveGraphicsManager = AdaptiveGraphicsManager(appContext, performanceManager)
+    private val container = (application as PyraHoleApplication).container
+    private val db = container.database
+    val preferencesRepository = container.preferencesRepository
+    val mediaStorageManager = container.mediaStorageManager
+    val libraryRepository = container.libraryRepository
+    val extractionEngine = container.extractionEngine
+    val downloadEngine = container.downloadEngine
+    val mediaProcessingEngine = container.mediaProcessingEngine
+    val vaultManager = container.vaultManager
+    val networkMonitor = container.networkMonitor
+    val performanceManager = container.performanceManager
+    val adaptiveGraphicsManager = container.adaptiveGraphicsManager
 
     private val _homeState = MutableStateFlow(HomeUiState())
     val homeState: StateFlow<HomeUiState> = _homeState.asStateFlow()
 
-    private val _pipelineState = MutableStateFlow<PipelineDestination>(PipelineDestination.Idle)
-    val pipelineState: StateFlow<PipelineDestination> = _pipelineState.asStateFlow()
+    private val _analysisState = MutableStateFlow(AnalysisUiState())
+    val analysisState: StateFlow<AnalysisUiState> = _analysisState.asStateFlow()
 
-    private val _progressState = MutableStateFlow(
-        ExtractionProgress(
-            stage = ExtractionStage.DETECTING_URL,
-            progressFraction = 0f,
-            statusText = "Ready"
-        )
-    )
-    val progressState: StateFlow<ExtractionProgress> = _progressState.asStateFlow()
+    private val _activeMediaUri = MutableStateFlow<Uri?>(null)
+    val activeMediaUri: StateFlow<Uri?> = _activeMediaUri.asStateFlow()
 
-    private val _backendConnectionState = MutableStateFlow<BackendConnectionState>(BackendConnectionState.Idle)
-    val backendConnectionState: StateFlow<BackendConnectionState> = _backendConnectionState.asStateFlow()
+    private val _activeMediaTitle = MutableStateFlow("Media Player")
+    val activeMediaTitle: StateFlow<String> = _activeMediaTitle.asStateFlow()
+
+    private val _inspectedMetadata = MutableStateFlow<MediaMetadataInfo?>(null)
+    val inspectedMetadata: StateFlow<MediaMetadataInfo?> = _inspectedMetadata.asStateFlow()
+
+    private val _isAppLocked = MutableStateFlow(false)
+    val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+    private val _isVaultUnlocked = MutableStateFlow(false)
+    val isVaultUnlocked: StateFlow<Boolean> = _isVaultUnlocked.asStateFlow()
+
+    private val _storageInfo = MutableStateFlow<MediaStorageManager.StorageInfo?>(null)
+    val storageInfo: StateFlow<MediaStorageManager.StorageInfo?> = _storageInfo.asStateFlow()
+
+    private val _updateInfo = MutableStateFlow(UpdateManager.checkLocalStatus())
+    val updateInfo: StateFlow<UpdateInfo> = _updateInfo.asStateFlow()
+
+    private val _uiEvents = MutableSharedFlow<UiEvent>(extraBufferCapacity = 16)
+    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
+
+    sealed class UiEvent {
+        data class ShowSnackbar(val message: String) : UiEvent()
+        data class ShareMedia(val uri: Uri, val mimeType: String) : UiEvent()
+        data class RequestDeleteConsent(val intentSender: IntentSender) : UiEvent()
+        data class Navigate(val route: String) : UiEvent()
+    }
+
+    val downloads: StateFlow<List<DownloadRecordEntity>> = downloadEngine.allDownloads
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeDownload: StateFlow<ActiveDownloadState> = downloadEngine.activeState
+
+    val mediaRecords: StateFlow<List<MediaRecordEntity>> = db.mediaRecordDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val folders: StateFlow<List<FolderRecordEntity>> = db.folderDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val extractionHistory: StateFlow<List<ExtractionHistoryEntity>> = db.extractionHistoryDao().observeRecent()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val processingJobs: StateFlow<List<ProcessingJobEntity>> = db.processingJobDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val subtitleRecords: StateFlow<List<SubtitleRecordEntity>> = db.subtitleDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val vaultItems: StateFlow<List<VaultItemEntity>> = vaultManager.items
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val libraryState = libraryRepository.state
+    val networkStatus: StateFlow<NetworkStatus> = networkMonitor.status
+    val processingProgress: StateFlow<ProcessingProgress> = mediaProcessingEngine.progress
     val performanceSnapshot: StateFlow<PerformanceSnapshot> = performanceManager.snapshot
-    val graphicsProfile: StateFlow<GraphicsQualityProfile> = adaptiveGraphicsManager.profile
-    val graphicsCapabilities: StateFlow<GraphicsCapabilities> = adaptiveGraphicsManager.capabilities
+    val graphicsProfile = adaptiveGraphicsManager.profile
+    val graphicsCapabilities = adaptiveGraphicsManager.capabilities
+    val diagnosticLogs = LocalDiagnostics.entries
+    val adapterStatuses: List<AdapterStatus> = extractionEngine.getAllAdapterStatuses()
 
     val themeAccent: StateFlow<AppThemeAccent> = preferencesRepository.themeAccent
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppThemeAccent.ORANGE)
@@ -125,129 +176,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val videoQuality: StateFlow<VideoQualityOption> = preferencesRepository.videoQuality
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VideoQualityOption.P1080)
 
-    val backendUrl: StateFlow<String> = preferencesRepository.backendUrl
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+    val networkPreferences: StateFlow<NetworkPreferences> = preferencesRepository.networkPreferences
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NetworkPreferences())
 
-    fun setThemeAccent(accent: AppThemeAccent) {
-        viewModelScope.launch {
-            preferencesRepository.setThemeAccent(accent)
-        }
-    }
+    val securityPreferences: StateFlow<SecurityPreferences> = preferencesRepository.securityPreferences
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SecurityPreferences())
 
-    fun setVideoQuality(quality: VideoQualityOption) {
-        viewModelScope.launch {
-            preferencesRepository.setVideoQuality(quality)
-        }
-    }
+    val keepExtractionHistory: StateFlow<Boolean> = preferencesRepository.keepExtractionHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    fun saveAndTestBackendUrl(rawInput: String) {
-        viewModelScope.launch {
-            val trimmed = rawInput.trim()
-            if (trimmed.isEmpty()) {
-                preferencesRepository.setBackendUrl("")
-                _backendConnectionState.value = BackendConnectionState.Failed(
-                    "Enter your laptop's Wi-Fi IP or backend URL (e.g. 192.168.1.42:8765)."
-                )
-                return@launch
-            }
-            val normalized = BackendConfig.normalizeBackendUrl(trimmed)
-            if (normalized == null) {
-                _backendConnectionState.value = BackendConnectionState.Failed(
-                    "Invalid server address. Use an IP or URL like 192.168.1.42 or http://192.168.1.42:8765."
-                )
-                return@launch
-            }
-            preferencesRepository.setBackendUrl(normalized)
-            _backendConnectionState.value = BackendConnectionState.Checking
-            extractionService.checkHealth(normalized)
-                .onSuccess { health ->
-                    _backendConnectionState.value = BackendConnectionState.Connected(health)
-                }
-                .onFailure { err ->
-                    val mapped = extractionService.handleExtractionError(err)
-                    _backendConnectionState.value = BackendConnectionState.Failed(mapped.message)
-                }
-        }
-    }
+    val onboardingCompleted: StateFlow<Boolean> = preferencesRepository.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    fun checkSavedBackendHealth() {
-        viewModelScope.launch {
-            val current = preferencesRepository.backendUrl.first().trim()
-            if (current.isEmpty()) {
-                _backendConnectionState.value = BackendConnectionState.Idle
-                return@launch
-            }
-            _backendConnectionState.value = BackendConnectionState.Checking
-            extractionService.checkHealth(current)
-                .onSuccess { health ->
-                    _backendConnectionState.value = BackendConnectionState.Connected(health)
-                }
-                .onFailure { err ->
-                    val mapped = extractionService.handleExtractionError(err)
-                    _backendConnectionState.value = BackendConnectionState.Failed(mapped.message)
-                }
-        }
-    }
+    val customFolderUri: StateFlow<String?> = preferencesRepository.customFolderUri
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val _storageInfo = MutableStateFlow<MediaStorageManager.StorageInfo?>(null)
-    val storageInfo: StateFlow<MediaStorageManager.StorageInfo?> = _storageInfo.asStateFlow()
+    val customFolderLabel: StateFlow<String?> = preferencesRepository.customFolderLabel
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    fun loadStorageInfo() {
-        viewModelScope.launch {
-            _storageInfo.value = mediaStorageManager.getStorageInfo()
-        }
-    }
+    val libraryGridView: StateFlow<Boolean> = preferencesRepository.libraryGridView
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    private val _uiEvents = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
-    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
-
-    sealed class UiEvent {
-        data class ShowSnackbar(val message: String) : UiEvent()
-        data class LaunchVideoIntent(val intent: Intent) : UiEvent()
-        data class RequestDeleteConsent(val intentSender: IntentSender, val item: LocalVideoItem) : UiEvent()
-    }
-
-    private var activeJob: Job? = null
-    private var lastRequest: ExtractionRequest? = null
-    private var pendingPayload: RemoteExtractionService.AnalyzedMediaPayload? = null
+    private var analysisJob: Job? = null
+    private var lastBackgroundMs: Long = 0L
     private var pendingDeleteItem: LocalVideoItem? = null
-    private var isClipListenerRegistered: Boolean = false
-
-    private val primaryClipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        // Foreground clip notification hook; extraction triggers only on user tap
-    }
 
     init {
         preferencesRepository.animationQualityMode
-            .onEach { mode -> adaptiveGraphicsManager.setConfiguredMode(mode) }
+            .onEach { adaptiveGraphicsManager.setConfiguredMode(it) }
             .launchIn(viewModelScope)
 
         performanceManager.snapshot
             .onEach { snap -> adaptiveGraphicsManager.refreshProfileForTier(snap.effectiveTier) }
             .launchIn(viewModelScope)
 
-        extractionService.observeProgress()
-            .onEach { progress ->
-                if (activeJob?.isActive == true && progress.stage.ordinal < ExtractionStage.DOWNLOADING.ordinal) {
-                    _progressState.value = progress
-                }
-            }
-            .launchIn(viewModelScope)
-
-        downloadService.observeProgress()
-            .onEach { progress ->
-                if (activeJob?.isActive == true && progress.stage.ordinal >= ExtractionStage.DOWNLOADING.ordinal) {
-                    _progressState.value = progress
-                }
-            }
-            .launchIn(viewModelScope)
-
         viewModelScope.launch {
-            val seen = preferencesRepository.hasSeenPermissionRationale.first()
-            if (!seen) {
-                delay(2000L)
-                _homeState.update { it.copy(showPermissionRationale = true) }
+            val done = preferencesRepository.onboardingCompleted.first()
+            _homeState.update { it.copy(showSplash = !done) }
+            val sec = preferencesRepository.securityPreferences.first()
+            if (sec.appLockEnabled && sec.hasPinConfigured) {
+                _isAppLocked.value = true
             }
+            refreshLibrary()
+            loadStorageInfo()
         }
     }
 
@@ -255,258 +226,286 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeState.update { it.copy(showSplash = false) }
     }
 
-    fun dismissPermissionRationale(accepted: Boolean) {
-        _homeState.update { it.copy(showPermissionRationale = false) }
+    fun replayIntro() {
+        _homeState.update { it.copy(showSplash = true) }
+    }
+
+    fun completeOnboarding() {
         viewModelScope.launch {
+            preferencesRepository.setOnboardingCompleted(true)
             preferencesRepository.markPermissionRationaleShown()
-        }
-        if (!accepted) {
-            _homeState.update {
-                it.copy(homeNotice = "Notifications declined. Downloads still save to Movies/Pyra Hole.")
-            }
         }
     }
 
     fun onAppForegrounded(window: Window?) {
         adaptiveGraphicsManager.startMonitoring(window)
-        if (!isClipListenerRegistered) {
-            isClipListenerRegistered = ClipboardHelper.registerClipChangedListener(appContext, primaryClipListener)
+        networkMonitor.refresh()
+        val sec = securityPreferences.value
+        if (sec.appLockEnabled && sec.hasPinConfigured && lastBackgroundMs > 0L) {
+            val elapsedSec = (System.currentTimeMillis() - lastBackgroundMs) / 1000L
+            if (elapsedSec >= sec.autoLockSeconds) {
+                _isAppLocked.value = true
+                _isVaultUnlocked.value = false
+                vaultManager.wipeTempPreviews()
+            }
         }
     }
 
     fun onAppBackgrounded() {
-        if (isClipListenerRegistered) {
-            ClipboardHelper.unregisterClipChangedListener(appContext, primaryClipListener)
-            isClipListenerRegistered = false
-        }
+        lastBackgroundMs = System.currentTimeMillis()
         adaptiveGraphicsManager.stopMonitoring()
     }
 
-    fun clearHomeNotice() {
-        _homeState.update { it.copy(homeNotice = null) }
+    fun onUrlInputChanged(text: String) {
+        val detected = PlatformDetector.extractFirstHttpUrl(text)?.let { PlatformDetector.detectPlatform(it).displayName }.orEmpty()
+        _analysisState.update {
+            it.copy(
+                urlInput = text,
+                detectedPlatformName = detected,
+                error = null
+            )
+        }
     }
 
-    fun onBlackHoleTapped() {
-        if (_homeState.value.isActivating || activeJob?.isActive == true) return
-
-        val liveDetection = ClipboardHelper.readValidMediaUrl(appContext)
-        if (liveDetection != null) {
-            startExtraction(liveDetection.normalizedUrl, RequestSource.CLIPBOARD)
-        } else {
-            val rawClipboardText = runCatching {
-                val clipboard = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.primaryClip?.getItemAt(0)?.text?.toString()
-            }.getOrNull()
-
-            val notice = if (rawClipboardText.isNullOrBlank()) {
-                "No copied link found in clipboard."
-            } else {
-                "Unsupported or invalid link in clipboard."
-            }
-
+    /**
+     * Explicit user-driven clipboard check (never continuously polls in background).
+     */
+    fun checkClipboardSuggestion(showFeedbackIfEmpty: Boolean = false) {
+        val detected = ClipboardHelper.readValidMediaUrl(appContext)
+        if (detected != null) {
             _homeState.update {
-                it.copy(homeNotice = notice)
+                it.copy(
+                    clipboardSuggestionUrl = detected.normalizedUrl,
+                    clipboardSuggestionPlatform = detected.platform.displayName,
+                    notice = null
+                )
             }
+            if (showFeedbackIfEmpty) {
+                _analysisState.update {
+                    it.copy(
+                        urlInput = detected.normalizedUrl,
+                        detectedPlatformName = detected.platform.displayName,
+                        error = null
+                    )
+                }
+            }
+        } else if (showFeedbackIfEmpty) {
+            _homeState.update { it.copy(notice = "No valid media link found in clipboard.") }
         }
+    }
+
+    fun dismissClipboardSuggestion() {
+        _homeState.update { it.copy(clipboardSuggestionUrl = null, clipboardSuggestionPlatform = null) }
+    }
+
+    fun acceptClipboardSuggestion() {
+        val url = _homeState.value.clipboardSuggestionUrl ?: return
+        dismissClipboardSuggestion()
+        onUrlInputChanged(url)
+        analyzeUrl(url)
     }
 
     fun onSharedTextReceived(sharedText: String) {
-        val extractedUrl = PlatformDetector.extractFirstHttpUrl(sharedText) ?: sharedText
+        val url = PlatformDetector.extractFirstHttpUrl(sharedText) ?: sharedText.trim()
         _homeState.update { it.copy(showSplash = false) }
-        startExtraction(extractedUrl, RequestSource.SHARE_INTENT)
+        onUrlInputChanged(url)
+        analyzeUrl(url)
     }
 
-    fun startExtraction(rawInput: String, source: RequestSource) {
-        val initialValidation = PlatformDetector.validateAndNormalizeUrl(rawInput)
-        if (initialValidation is UrlValidationResult.Invalid) {
-            val invalidRequest = ExtractionRequest(rawInput, rawInput, source, videoQuality.value)
-            lastRequest = invalidRequest
-            _pipelineState.value = PipelineDestination.Error(
-                ExtractionError(
-                    type = ExtractionErrorType.INVALID_URL,
-                    title = "Invalid Media Link",
-                    message = initialValidation.reason,
-                    actionHint = "Copy a valid http:// or https:// media URL and try again.",
-                    canRetry = false
-                )
-            )
-            return
-        }
-
-        val normalized = (initialValidation as UrlValidationResult.Valid).normalizedUrl
-        // Prevent duplicate concurrent jobs for the same request
-        if (_homeState.value.isActivating || activeJob?.isActive == true) {
-            return
-        }
-
-        val request = ExtractionRequest(
-            rawInput = rawInput,
-            normalizedUrl = normalized,
-            source = source,
-            preferredQuality = videoQuality.value
-        )
-        lastRequest = request
-
-        activeJob = viewModelScope.launch {
-            _homeState.update { it.copy(isActivating = true, homeNotice = null) }
-            delay(400L) // Smooth activation contraction & gravitational wave
-            _homeState.update { it.copy(isActivating = false) }
-
-            _progressState.value = ExtractionProgress(
-                stage = ExtractionStage.DETECTING_URL,
-                progressFraction = 0.08f,
-                statusText = "Detecting URL..."
-            )
-            _pipelineState.value = PipelineDestination.Processing
-
-            try {
-                val submitted = extractionService.submitUrl(request).getOrElse { err ->
-                    _pipelineState.value = PipelineDestination.Error(extractionService.handleExtractionError(err))
-                    return@launch
-                }
-
-                extractionService.analyzeUrl(submitted.normalizedUrl).getOrElse { err ->
-                    _pipelineState.value = PipelineDestination.Error(extractionService.handleExtractionError(err))
-                    return@launch
-                }
-
-                val extracted = extractionService.extractMedia(submitted).getOrElse { err ->
-                    if (err is QualityUnavailableException) {
-                        pendingPayload = err.payload
-                        _pipelineState.value = PipelineDestination.SelectQuality(
-                            title = err.payload.title,
-                            requestedQualityLabel = err.requestedQuality.label,
-                            availableFormats = err.payload.formats
-                        )
-                        return@launch
-                    }
-                    _pipelineState.value = PipelineDestination.Error(extractionService.handleExtractionError(err))
-                    return@launch
-                }
-
-                runDownloadStage(extracted)
-            } catch (t: Throwable) {
-                val errObj = extractionService.handleExtractionError(t)
-                PyraNotificationHelper.showDownloadFailedNotification(appContext, errObj.message)
-                _pipelineState.value = PipelineDestination.Error(errObj)
-            }
-        }
-    }
-
-    fun confirmQualitySelection(format: BackendFormatOption) {
-        val req = lastRequest
-        val payload = pendingPayload
-        val remote = extractionService as? RemoteExtractionService
-        if (req == null || payload == null || remote == null) {
-            _pipelineState.value = PipelineDestination.Idle
-            return
-        }
-        pendingPayload = null
-        activeJob?.cancel()
-        activeJob = viewModelScope.launch {
-            _pipelineState.value = PipelineDestination.Processing
-            try {
-                val extracted = remote.buildExtractedMedia(req, payload, format)
-                runDownloadStage(extracted)
-            } catch (t: Throwable) {
-                val errObj = extractionService.handleExtractionError(t)
-                PyraNotificationHelper.showDownloadFailedNotification(appContext, errObj.message)
-                _pipelineState.value = PipelineDestination.Error(errObj)
-            }
-        }
-    }
-
-    private suspend fun runDownloadStage(extracted: com.example.domain.model.ExtractedMedia) {
-        when (val result = downloadService.downloadMedia(extracted)) {
-            is DownloadResult.Success -> {
-                delay(300L)
-                libraryRepository.refreshLibrary()
-                PyraNotificationHelper.showDownloadCompleteNotification(appContext, result.displayName)
-                _pipelineState.value = PipelineDestination.CompletedReal(result)
-            }
-            is DownloadResult.Cancelled -> {
-                _pipelineState.value = PipelineDestination.Error(
-                    ExtractionError(
-                        type = ExtractionErrorType.CANCELLED,
-                        title = "Download Cancelled",
-                        message = "The download was stopped before completion. Partial files were cleaned up.",
-                        actionHint = "Tap Retry to download again or return Home."
+    fun analyzeUrl(rawInput: String = _analysisState.value.urlInput) {
+        val extracted = PlatformDetector.extractFirstHttpUrl(rawInput) ?: rawInput.trim()
+        val validation = PlatformDetector.validateAndNormalizeUrl(extracted)
+        if (validation is UrlValidationResult.Invalid) {
+            _analysisState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    error = AppError(
+                        category = com.example.core.error.ErrorCategory.VALIDATION,
+                        technicalCode = "INVALID_URL",
+                        title = "Invalid Link",
+                        message = validation.reason,
+                        possibleCause = "The entered or shared text does not contain a valid HTTP/HTTPS link.",
+                        suggestedSolution = "Paste a complete https:// video or audio URL and tap Analyze.",
+                        canRetry = false
                     )
                 )
             }
-            is DownloadResult.Failure -> {
-                PyraNotificationHelper.showDownloadFailedNotification(appContext, result.error.message)
-                _pipelineState.value = PipelineDestination.Error(result.error)
+            return
+        }
+
+        val normalizedUrl = (validation as UrlValidationResult.Valid).normalizedUrl
+        analysisJob?.cancel()
+        analysisJob = viewModelScope.launch {
+            _homeState.update { it.copy(isActivating = true, notice = null) }
+            _analysisState.update {
+                it.copy(
+                    urlInput = normalizedUrl,
+                    isAnalyzing = true,
+                    detectedPlatformName = validation.platform.displayName,
+                    statusText = "Inspecting ${validation.platform.displayName}…",
+                    result = null,
+                    selectedStreamId = null,
+                    error = null
+                )
+            }
+
+            val result = extractionEngine.analyze(normalizedUrl)
+            _homeState.update { it.copy(isActivating = false) }
+
+            result.onSuccess { analysis ->
+                val autoPicked = extractionEngine.selectAutoStream(analysis.streams, videoQuality.value.resolutionNum)
+                _analysisState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        statusText = "",
+                        result = analysis,
+                        selectedStreamId = autoPicked?.id ?: analysis.streams.firstOrNull()?.id,
+                        error = null
+                    )
+                }
+                if (keepExtractionHistory.value) {
+                    db.extractionHistoryDao().insert(
+                        ExtractionHistoryEntity(
+                            url = analysis.sourceUrl,
+                            platformId = analysis.platformId,
+                            platformName = analysis.platformName,
+                            title = analysis.title,
+                            thumbnailUrl = analysis.thumbnailUrl,
+                            streamCount = analysis.streams.size,
+                            compatibility = analysis.compatibility.label
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                val appError = extractionEngine.mapError(err)
+                _analysisState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        statusText = "",
+                        error = appError
+                    )
+                }
             }
         }
     }
 
-    fun cancelProcessing() {
-        extractionService.cancelCurrentExtraction()
-        downloadService.cancelDownload()
-        pendingPayload = null
-        activeJob?.cancel()
-        activeJob = null
+    fun cancelAnalysis() {
+        extractionEngine.cancelActive()
+        analysisJob?.cancel()
+        analysisJob = null
         _homeState.update { it.copy(isActivating = false) }
-        _pipelineState.value = PipelineDestination.Idle
+        _analysisState.update { it.copy(isAnalyzing = false, statusText = "") }
     }
 
-    fun retryLastRequest() {
-        val req = lastRequest
-        if (req != null) {
-            startExtraction(req.normalizedUrl, req.source)
-        } else {
-            _pipelineState.value = PipelineDestination.Idle
+    fun clearAnalysisResult() {
+        _analysisState.update { AnalysisUiState() }
+    }
+
+    fun selectStream(streamId: String) {
+        _analysisState.update { it.copy(selectedStreamId = streamId, autoQuality = false) }
+    }
+
+    fun setAutoQuality(auto: Boolean) {
+        val streams = _analysisState.value.result?.streams.orEmpty()
+        val picked = if (auto) extractionEngine.selectAutoStream(streams, videoQuality.value.resolutionNum)?.id
+        else _analysisState.value.selectedStreamId
+        _analysisState.update { it.copy(autoQuality = auto, selectedStreamId = picked) }
+    }
+
+    fun startSelectedDownload(forceConfirmed: Boolean = false) {
+        val analysis = _analysisState.value.result ?: return
+        val stream = analysis.streams.firstOrNull { it.id == _analysisState.value.selectedStreamId }
+            ?: extractionEngine.selectAutoStream(analysis.streams, videoQuality.value.resolutionNum)
+            ?: return
+
+        val netPrefs = networkPreferences.value
+        val net = networkMonitor.refresh()
+        if (!forceConfirmed) {
+            val largeLimitBytes = netPrefs.largeFileWarningMb * 1024L * 1024L
+            val isMobileWarn = netPrefs.warnOnMobileData && net.type == ConnectionType.CELLULAR && !netPrefs.wifiOnlyMode
+            val isLargeWarn = (stream.fileSizeBytes ?: 0L) >= largeLimitBytes
+            if (isMobileWarn || isLargeWarn) {
+                val reason = buildString {
+                    if (isMobileWarn) append("You are on mobile data. ")
+                    if (isLargeWarn) append("This file is ${formatMb(stream.fileSizeBytes ?: 0L)} (above your ${netPrefs.largeFileWarningMb} MB warning threshold). ")
+                    append("Continue downloading?")
+                }
+                _homeState.update {
+                    it.copy(
+                        pendingMobileWarningStream = PendingDownloadPrompt(
+                            sourceUrl = analysis.sourceUrl,
+                            platformId = analysis.platformId,
+                            platformName = analysis.platformName,
+                            title = analysis.title,
+                            stream = stream,
+                            reason = reason
+                        )
+                    )
+                }
+                return
+            }
+        }
+
+        _homeState.update { it.copy(pendingMobileWarningStream = null) }
+        viewModelScope.launch {
+            downloadEngine.enqueueDownload(
+                sourceUrl = analysis.sourceUrl,
+                platformId = analysis.platformId,
+                platformName = analysis.platformName,
+                title = analysis.title,
+                stream = stream
+            ).onSuccess {
+                _uiEvents.emit(UiEvent.ShowSnackbar("Download started: ${analysis.title}"))
+                _uiEvents.emit(UiEvent.Navigate("downloads"))
+            }.onFailure { err ->
+                _uiEvents.emit(UiEvent.ShowSnackbar(err.message ?: "Unable to start download."))
+            }
         }
     }
 
-    fun resetPipelineToHome() {
-        pendingPayload = null
-        _pipelineState.value = PipelineDestination.Idle
+    fun dismissDownloadWarning() {
+        _homeState.update { it.copy(pendingMobileWarningStream = null) }
     }
 
+    fun clearHomeNotice() {
+        _homeState.update { it.copy(notice = null) }
+    }
+
+    // Library operations
     fun refreshLibrary() {
         viewModelScope.launch {
             libraryRepository.refreshLibrary()
+            loadStorageInfo()
         }
     }
 
-    suspend fun loadThumbnail(uri: Uri): Bitmap? {
-        return libraryRepository.loadThumbnail(uri)
-    }
+    suspend fun loadThumbnail(uri: Uri): Bitmap? = libraryRepository.loadThumbnail(uri)
 
-    fun copyVideoTitle(item: LocalVideoItem) {
-        val copied = ClipboardHelper.copyToClipboard(appContext, "Video Title", item.title)
+    fun loadStorageInfo() {
         viewModelScope.launch {
-            _uiEvents.emit(
-                UiEvent.ShowSnackbar(
-                    if (copied) "Title copied: ${item.title}" else "Unable to copy title."
-                )
-            )
+            _storageInfo.value = mediaStorageManager.getStorageInfo()
         }
     }
 
-    fun openVideo(item: LocalVideoItem) {
-        if (!libraryRepository.isVideoAvailable(item)) {
-            viewModelScope.launch {
-                _uiEvents.emit(UiEvent.ShowSnackbar("File is no longer available on device. Refreshing library."))
-                libraryRepository.refreshLibrary()
-            }
-            return
-        }
-        val intent = mediaStorageManager.buildOpenVideoIntent(item)
+    fun openInBuiltInPlayer(uri: Uri, title: String) {
+        _activeMediaUri.value = uri
+        _activeMediaTitle.value = title
         viewModelScope.launch {
-            _uiEvents.emit(UiEvent.LaunchVideoIntent(intent))
+            _uiEvents.emit(UiEvent.Navigate("tool_player"))
         }
     }
 
-    fun openUriDirectly(uri: Uri, mimeType: String) {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+    fun inspectMediaMetadata(uri: Uri) {
         viewModelScope.launch {
-            _uiEvents.emit(UiEvent.LaunchVideoIntent(intent))
+            MediaMetadataExtractor.inspect(appContext, uri)
+                .onSuccess { _inspectedMetadata.value = it }
+                .onFailure { _uiEvents.emit(UiEvent.ShowSnackbar("Could not read metadata: ${it.message}")) }
+        }
+    }
+
+    fun shareMedia(uri: Uri, mimeType: String) {
+        viewModelScope.launch {
+            _uiEvents.emit(UiEvent.ShareMedia(uri, mimeType))
         }
     }
 
@@ -514,11 +513,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             when (val outcome = libraryRepository.deleteVideo(item)) {
                 is DeleteVideoOutcome.Deleted -> {
+                    db.mediaRecordDao().deleteByUri(item.contentUri.toString())
                     _uiEvents.emit(UiEvent.ShowSnackbar("Deleted ${item.displayName}"))
                 }
                 is DeleteVideoOutcome.RequiresUserConsent -> {
                     pendingDeleteItem = item
-                    _uiEvents.emit(UiEvent.RequestDeleteConsent(outcome.intentSender, item))
+                    _uiEvents.emit(UiEvent.RequestDeleteConsent(outcome.intentSender))
                 }
                 is DeleteVideoOutcome.Failed -> {
                     _uiEvents.emit(UiEvent.ShowSnackbar(outcome.reason))
@@ -531,23 +531,247 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onDeleteConsentResult(granted: Boolean) {
         val item = pendingDeleteItem
         pendingDeleteItem = null
-        if (granted && item != null) {
-            deleteVideo(item)
+        if (granted && item != null) deleteVideo(item)
+    }
+
+    fun renameMediaRecord(record: MediaRecordEntity, newTitle: String) {
+        val cleaned = newTitle.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            db.mediaRecordDao().rename(record.id, cleaned)
+            _uiEvents.emit(UiEvent.ShowSnackbar("Renamed to \"$cleaned\""))
         }
     }
 
-    fun setAnimationQualityMode(mode: AnimationQualityMode) {
+    fun createFolder(name: String, treeUriString: String? = null, isSaf: Boolean = false) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            preferencesRepository.setAnimationQualityMode(mode)
+            db.folderDao().insert(FolderRecordEntity(name = trimmed, treeUriString = treeUriString, isSafFolder = isSaf))
+            _uiEvents.emit(UiEvent.ShowSnackbar("Added folder \"$trimmed\""))
         }
+    }
+
+    fun saveCustomSafFolder(uri: Uri, label: String) {
+        viewModelScope.launch {
+            runCatching {
+                appContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            preferencesRepository.setCustomFolder(uri.toString(), label)
+            db.folderDao().insert(FolderRecordEntity(name = label, treeUriString = uri.toString(), isSafFolder = true))
+            _uiEvents.emit(UiEvent.ShowSnackbar("Custom folder set: $label"))
+        }
+    }
+
+    // Tools
+    fun startMediaProcessing(spec: MediaEditSpec) = mediaProcessingEngine.startProcessing(spec)
+    fun cancelMediaProcessing() = mediaProcessingEngine.cancel()
+    fun resetMediaProcessing() = mediaProcessingEngine.resetProgress()
+
+    fun saveSubtitleRecord(title: String, format: String, cueCount: Int, uri: Uri) {
+        viewModelScope.launch {
+            db.subtitleDao().insert(
+                SubtitleRecordEntity(title = title, format = format, cueCount = cueCount, fileUri = uri.toString())
+            )
+            _uiEvents.emit(UiEvent.ShowSnackbar("Imported subtitle: $title"))
+        }
+    }
+
+    fun deleteSubtitleRecord(id: Long) {
+        viewModelScope.launch { db.subtitleDao().deleteById(id) }
+    }
+
+    // Vault & Security
+    fun configurePin(pin: String): Boolean {
+        if (!PinSecurityHelper.isValidPinFormat(pin)) return false
+        val hashed = PinSecurityHelper.hashPin(pin)
+        viewModelScope.launch {
+            preferencesRepository.savePin(hashed.hashBase64, hashed.saltBase64)
+            _uiEvents.emit(UiEvent.ShowSnackbar("PIN configured securely."))
+        }
+        return true
+    }
+
+    fun verifyPin(pin: String): Boolean {
+        val sec = securityPreferences.value
+        return PinSecurityHelper.verifyPin(pin, sec.pinHash, sec.pinSalt)
+    }
+
+    fun unlockAppWithPin(pin: String): Boolean {
+        val ok = verifyPin(pin)
+        if (ok) _isAppLocked.value = false
+        return ok
+    }
+
+    fun unlockAppWithBiometric() {
+        _isAppLocked.value = false
+    }
+
+    fun unlockVaultWithPin(pin: String): Boolean {
+        val ok = verifyPin(pin)
+        if (ok) _isVaultUnlocked.value = true
+        return ok
+    }
+
+    fun unlockVaultWithBiometric() {
+        _isVaultUnlocked.value = true
+    }
+
+    fun lockVault() {
+        _isVaultUnlocked.value = false
+        vaultManager.wipeTempPreviews()
+    }
+
+    fun importToVault(uri: Uri) {
+        viewModelScope.launch {
+            vaultManager.importAndEncrypt(uri)
+                .onSuccess { _uiEvents.emit(UiEvent.ShowSnackbar("Encrypted in Private Vault: ${it.originalDisplayName}")) }
+                .onFailure { _uiEvents.emit(UiEvent.ShowSnackbar("Vault import failed: ${it.message}")) }
+        }
+    }
+
+    fun exportFromVault(item: VaultItemEntity) {
+        viewModelScope.launch {
+            vaultManager.exportToDevice(item)
+                .onSuccess {
+                    refreshLibrary()
+                    _uiEvents.emit(UiEvent.ShowSnackbar("Decrypted & exported: ${item.originalDisplayName}"))
+                }
+                .onFailure { _uiEvents.emit(UiEvent.ShowSnackbar("Export failed: ${it.message}")) }
+        }
+    }
+
+    fun previewVaultItem(item: VaultItemEntity) {
+        viewModelScope.launch {
+            vaultManager.decryptToTempFile(item)
+                .onSuccess { file ->
+                    openInBuiltInPlayer(Uri.fromFile(file), "${item.originalDisplayName} (Vault)")
+                }
+                .onFailure { _uiEvents.emit(UiEvent.ShowSnackbar("Unable to decrypt preview: ${it.message}")) }
+        }
+    }
+
+    fun deleteVaultItem(item: VaultItemEntity) {
+        viewModelScope.launch {
+            vaultManager.deleteItem(item)
+            _uiEvents.emit(UiEvent.ShowSnackbar("Removed from vault."))
+        }
+    }
+
+    fun isBiometricAvailable(): Boolean {
+        val mgr = BiometricManager.from(appContext)
+        return mgr.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    // Settings mutations
+    fun setAnimationQualityMode(mode: AnimationQualityMode) {
+        viewModelScope.launch { preferencesRepository.setAnimationQualityMode(mode) }
+    }
+
+    fun setThemeAccent(accent: AppThemeAccent) {
+        viewModelScope.launch { preferencesRepository.setThemeAccent(accent) }
+    }
+
+    fun setVideoQuality(quality: VideoQualityOption) {
+        viewModelScope.launch { preferencesRepository.setVideoQuality(quality) }
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setWifiOnlyMode(enabled) }
+    }
+
+    fun setWarnMobileData(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setWarnOnMobileData(enabled) }
+    }
+
+    fun setSpeedLimit(limit: SpeedLimitOption) {
+        viewModelScope.launch { preferencesRepository.setSpeedLimit(limit) }
+    }
+
+    fun setBatteryAware(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setBatteryAwareMode(enabled) }
+    }
+
+    fun setKeepHistory(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setKeepExtractionHistory(enabled) }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            db.extractionHistoryDao().clearAll()
+            _uiEvents.emit(UiEvent.ShowSnackbar("Extraction history cleared."))
+        }
+    }
+
+    fun clearCache() {
+        viewModelScope.launch {
+            runCatching { File(appContext.cacheDir, "processing").deleteRecursively() }
+            runCatching { File(appContext.cacheDir, "vault_preview").deleteRecursively() }
+            _uiEvents.emit(UiEvent.ShowSnackbar("Temporary cache cleared."))
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAppLockEnabled(enabled) }
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setBiometricEnabled(enabled) }
+    }
+
+    fun setAutoLockSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesRepository.setAutoLockSeconds(seconds) }
+    }
+
+    fun setLibraryGridView(isGrid: Boolean) {
+        viewModelScope.launch { preferencesRepository.setLibraryGridView(isGrid) }
+    }
+
+    fun clearDiagnostics() {
+        LocalDiagnostics.clear()
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowSnackbar("Diagnostics cleared.")) }
+    }
+
+    fun checkLocalUpdate() {
+        _updateInfo.value = UpdateManager.checkLocalStatus()
+        viewModelScope.launch {
+            preferencesRepository.markUpdateCheckedNow()
+            _uiEvents.emit(UiEvent.ShowSnackbar("You are running the latest local build (v${_updateInfo.value.currentVersionName})."))
+        }
+    }
+
+    fun inspectDeviceCapabilities(): DeviceCapabilitiesReport {
+        val stat = runCatching { StatFs(Environment.getExternalStorageDirectory().absolutePath) }.getOrNull()
+        val avail = stat?.let { it.availableBlocksLong * it.blockSizeLong } ?: 0L
+        val total = stat?.let { it.blockCountLong * it.blockSizeLong } ?: 0L
+        val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else true
+        val caps = graphicsCapabilities.value
+        return DeviceCapabilitiesReport(
+            androidVersion = Build.VERSION.RELEASE ?: "Unknown",
+            apiLevel = Build.VERSION.SDK_INT,
+            glEsVersion = caps.glEsVersionString,
+            hasHardwareGl3 = caps.isGlEs3Supported,
+            availableStorageBytes = avail,
+            totalStorageBytes = total,
+            hasBiometricHardware = isBiometricAvailable(),
+            notificationsGranted = notifGranted,
+            supportsScopedStorage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        )
     }
 
     override fun onCleared() {
         super.onCleared()
-        if (isClipListenerRegistered) {
-            ClipboardHelper.unregisterClipChangedListener(appContext, primaryClipListener)
-            isClipListenerRegistered = false
-        }
+        vaultManager.wipeTempPreviews()
         performanceManager.stopMonitoring()
     }
+
+    private fun formatMb(bytes: Long): String =
+        String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
 }

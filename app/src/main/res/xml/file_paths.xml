@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="shared_cache" path="exports/" />
+    <cache-path name="temp_media" path="processing/" />
+    <files-path name="app_media" path="media/" />
+</paths>

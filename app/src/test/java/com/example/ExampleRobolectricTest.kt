@@ -7,14 +7,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.clipboard.ClipboardHelper
 import com.example.data.detector.PlatformDetector
 import com.example.data.detector.UrlValidationResult
-import com.example.data.extraction.BackendConfig
-import com.example.data.extraction.RemoteExtractionService
+import com.example.data.extraction.OnDeviceExtractionEngine
 import com.example.domain.model.AnimationQualityMode
 import com.example.domain.model.AnimationQualityTier
-import com.example.domain.model.ExtractionErrorType
-import com.example.domain.model.ExtractionRequest
 import com.example.domain.model.ExtractionStage
-import com.example.domain.model.RequestSource
 import com.example.graphics.AccretionDiskRenderer
 import com.example.graphics.EnergyParticleSystem
 import com.example.graphics.EventHorizonRenderer
@@ -24,6 +20,7 @@ import com.example.performance.AdaptiveGraphicsManager
 import com.example.performance.AdaptivePerformanceManager
 import com.example.ui.animation.BlackHoleAnimationController
 import com.example.ui.animation.BlackHoleVisualState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,104 +80,60 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `remote extraction service requires configured backend and never fakes files`() = runTest {
-        val service = RemoteExtractionService(backendUrlProvider = { "" })
+    fun `on-device extraction engine rejects unsafe urls locally without backend`() = runTest {
+        val engine = OnDeviceExtractionEngine()
+        assertEquals(12, engine.getAllAdapterStatuses().size)
 
-        val req = ExtractionRequest(
-            rawInput = "https://www.instagram.com/reel/test123/",
-            normalizedUrl = "https://www.instagram.com/reel/test123/",
-            source = RequestSource.CLIPBOARD
-        )
-        val submitted = service.submitUrl(req)
-        assertTrue(submitted.isSuccess)
+        val blocked = engine.analyze("http://127.0.0.1:8080/internal.mp4")
+        assertTrue(blocked.isFailure)
+        val err = engine.mapError(blocked.exceptionOrNull()!!)
+        assertEquals(com.example.core.error.ErrorCategory.VALIDATION, err.category)
 
-        val analyzed = service.analyzeUrl(submitted.getOrThrow().normalizedUrl)
-        assertTrue(analyzed.isFailure)
-        val err = service.handleExtractionError(analyzed.exceptionOrNull()!!)
-        assertEquals(ExtractionErrorType.BACKEND_UNAVAILABLE, err.type)
-
-        assertEquals("http://192.168.1.50:8765", BackendConfig.normalizeBackendUrl("192.168.1.50"))
+        val badScheme = engine.analyze("file:///data/data/com.example/secret")
+        assertTrue(badScheme.isFailure)
     }
 
     @Test
-    fun `remote extraction service communicates over real http with health analyze zero-ip rewrite and quality unavailable handling`() =
-        runTest {
-            val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
-            val port = server.address.port
-            server.createContext("/health") { exchange ->
-                val body = """{"ok":true,"status":"running","app":"Pyra Hole Backend","version":"1.0.0","yt_dlp_available":true,"ffmpeg_available":true}"""
-                    .toByteArray(Charsets.UTF_8)
-                exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(200, body.size.toLong())
-                exchange.responseBody.use { it.write(body) }
-            }
-            server.createContext("/api/analyze") { exchange ->
-                val body = """
-                    {
-                      "ok": true,
-                      "title": "Sample HTTP Video",
-                      "thumbnailUrl": "https://example.com/thumb.jpg",
-                      "platform": "YouTube",
-                      "durationSeconds": 95,
-                      "mimeType": "video/mp4",
-                      "fileExtension": "mp4",
-                      "fileSizeBytes": 8400000,
-                      "availableQualities": ["720p"],
-                      "recommendedQuality": "720p",
-                      "formats": [
-                        {
-                          "quality": "720p",
-                          "label": "720p HD",
-                          "tierResolution": 720,
-                          "mimeType": "video/mp4",
-                          "fileExtension": "mp4",
-                          "fileSizeBytes": 8400000,
-                          "downloadableUrl": "http://0.0.0.0:$port/api/stream?url=https%3A%2F%2Fexample.com%2Fv&quality=720p"
-                        }
-                      ],
-                      "downloadableUrl": "http://0.0.0.0:$port/api/stream?url=https%3A%2F%2Fexample.com%2Fv&quality=720p"
-                    }
-                """.trimIndent().toByteArray(Charsets.UTF_8)
-                exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(200, body.size.toLong())
-                exchange.responseBody.use { it.write(body) }
-            }
-            server.start()
-            try {
-                val baseUrl = "http://127.0.0.1:$port"
-                val service = RemoteExtractionService(backendUrlProvider = { baseUrl })
-
-                val healthResult = service.checkHealth(baseUrl)
-                assertTrue(healthResult.isSuccess)
-                assertTrue(healthResult.getOrThrow().isReachable)
-                assertTrue(healthResult.getOrThrow().ytDlpAvailable)
-
-                val req2160 = ExtractionRequest(
-                    rawInput = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                    normalizedUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                    source = RequestSource.CLIPBOARD,
-                    preferredQuality = com.example.data.preferences.VideoQualityOption.P2160
+    fun `room database persists download records and extraction history locally`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.database.PyraDatabase::class.java
+        ).allowMainThreadQueries().build()
+        try {
+            val id = db.downloadDao().insert(
+                com.example.data.database.DownloadRecordEntity(
+                    sourceUrl = "https://example.com/sample.mp4",
+                    streamUrl = "https://example.com/sample.mp4",
+                    platformId = "direct_media",
+                    platformName = "Direct Media",
+                    title = "Test Clip",
+                    qualityLabel = "720p",
+                    containerFormat = "mp4",
+                    mimeType = "video/mp4",
+                    status = "QUEUED"
                 )
-                assertTrue(service.analyzeUrl(req2160.normalizedUrl).isSuccess)
+            )
+            val saved = db.downloadDao().getById(id)
+            assertEquals("Test Clip", saved?.title)
+            assertEquals("QUEUED", saved?.status)
 
-                // Requesting 2160p when only 720p exists raises QualityUnavailableException (never silently converts)
-                val extract2160 = service.extractMedia(req2160)
-                assertTrue(extract2160.isFailure)
-                val qErr = extract2160.exceptionOrNull() as com.example.data.extraction.QualityUnavailableException
-                assertEquals(listOf("720p"), qErr.payload.availableQualities)
-                assertFalse(qErr.payload.formats[0].downloadableUrl.contains("0.0.0.0"))
-                assertTrue(qErr.payload.formats[0].downloadableUrl.contains("127.0.0.1:$port/api/stream"))
-
-                // Confirming genuine 720p produces reachable stream URL
-                val req720 = req2160.copy(preferredQuality = com.example.data.preferences.VideoQualityOption.P720)
-                val extract720 = service.extractMedia(req720)
-                assertTrue(extract720.isSuccess)
-                assertEquals("720p", extract720.getOrThrow().selectedQuality)
-                assertTrue(extract720.getOrThrow().downloadableUrl.startsWith("http://127.0.0.1:$port/api/stream"))
-            } finally {
-                server.stop(0)
-            }
+            db.extractionHistoryDao().insert(
+                com.example.data.database.ExtractionHistoryEntity(
+                    url = "https://example.com/sample.mp4",
+                    platformId = "direct_media",
+                    platformName = "Direct Media",
+                    title = "Test Clip",
+                    thumbnailUrl = null,
+                    streamCount = 1,
+                    compatibility = "Direct Support"
+                )
+            )
+            assertEquals(1, db.extractionHistoryDao().observeRecent().first().size)
+        } finally {
+            db.close()
         }
+    }
 
     @Test
     fun `animation controller drives independent ring speeds and state transitions`() {
@@ -347,17 +300,33 @@ class ExampleRobolectricTest {
         )
         assertEquals(AnimationQualityTier.BALANCED, constrainedHold.first)
 
-        val upgraded = AdaptivePerformanceManager.evaluateAutoTierTransition(
+        val scaleRestored = AdaptivePerformanceManager.evaluateAutoAdaptation(
             currentTier = AnimationQualityTier.BALANCED,
+            currentRenderScale = 0.78f,
             droppedRatio = 0.01f,
             avgGpuMs = 7.2f,
             targetBudgetMs = 16.6f,
             cpuUsagePercent = 24f,
             isConstrained = false,
             nowMs = 20_000L,
-            lastTierChangeMs = 6_000L,
+            lastChangeMs = 6_000L,
             smoothStreakStartMs = 6_000L
         )
-        assertEquals(AnimationQualityTier.HIGH, upgraded.first)
+        assertEquals(AnimationQualityTier.BALANCED, scaleRestored.nextTier)
+        assertEquals(1.0f, scaleRestored.nextRenderScale, 0.001f)
+
+        val upgraded = AdaptivePerformanceManager.evaluateAutoAdaptation(
+            currentTier = AnimationQualityTier.BALANCED,
+            currentRenderScale = 1.0f,
+            droppedRatio = 0.01f,
+            avgGpuMs = 7.2f,
+            targetBudgetMs = 16.6f,
+            cpuUsagePercent = 24f,
+            isConstrained = false,
+            nowMs = 34_000L,
+            lastChangeMs = 20_000L,
+            smoothStreakStartMs = 20_000L
+        )
+        assertEquals(AnimationQualityTier.HIGH, upgraded.nextTier)
     }
 }
